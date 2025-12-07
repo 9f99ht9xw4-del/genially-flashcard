@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Időmértékes Verselés</title>
+    <style>
+        /* --- STÍLUSOK --- */
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: transparent; /* Átlátszó háttér */
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none; /* Szövegkijelölés tiltása */
+            -webkit-user-select: none;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 700px; /* Megnövelve: 550px -> 700px */
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+        }
+
+        /* KÁRTYA TARTO (TÉRBELI) */
+        .scene {
+            width: 100%;
+            height: 400px; /* Megnövelve: 280px -> 400px */
+            perspective: 1000px;
+            margin-bottom: 25px;
+            position: relative;
+            z-index: 10; /* Kártya legyen felül */
+        }
+
+        .card {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+            transform-style: preserve-3d;
+            cursor: pointer;
+        }
+
+        .card.is-flipped {
+            transform: rotateY(180deg);
+        }
+
+        /* KÁRTYA LAPOK */
+        .card__face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden; /* Safari */
+            backface-visibility: hidden;
+            border-radius: 20px;
+            padding: 30px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            background-color: white;
+        }
+
+        /* ELŐLAP */
+        .card__face--front {
+            background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%);
+            border: 2px solid #cbd5e1;
+            color: #334155;
+            z-index: 2;
+        }
+
+        /* HÁTLAP */
+        .card__face--back {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            color: white;
+            transform: rotateY(180deg);
+            border: 2px solid #2563eb;
+            z-index: 1;
+        }
+
+        .label {
+            font-size: 14px; /* Megnövelve: 11px -> 14px */
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 20px;
+            font-weight: 700;
+            opacity: 0.8;
+        }
+
+        .content-text {
+            font-size: 1.8rem; /* Megnövelve: 1.25rem -> 1.8rem */
+            line-height: 1.5;
+            font-weight: 600;
+            max-height: 80%;
+            overflow-y: auto; /* Ha túl hosszú a szöveg, görgethető legyen */
+        }
+
+        .hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 14px; /* Megnövelve: 12px -> 14px */
+            color: #64748b;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            opacity: 0.8;
+        }
+
+        /* VEZÉRLŐK */
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 25px;
+            background: white;
+            padding: 12px 30px; /* Megnövelve */
+            border-radius: 50px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            z-index: 20; /* Gombok legyenek legfelül */
+        }
+
+        .control-btn {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            cursor: pointer;
+            width: 55px; /* Megnövelve: 40px -> 55px */
+            height: 55px; /* Megnövelve: 40px -> 55px */
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #475569;
+            transition: all 0.2s ease;
+        }
+
+        .control-btn:hover {
+            background-color: #e0f2fe;
+            color: #0284c7;
+            border-color: #bae6fd;
+            transform: scale(1.1);
+        }
+
+        .control-btn:active {
+            transform: scale(0.95);
+        }
+
+        .counter {
+            font-family: monospace;
+            font-size: 18px; /* Megnövelve: 14px -> 18px */
+            font-weight: bold;
+            color: #64748b;
+            min-width: 80px;
+            text-align: center;
+        }
+
+        /* SVG Ikonok */
+        .icon-svg {
+            width: 28px; /* Megnövelve: 20px -> 28px */
+            height: 28px; /* Megnövelve: 20px -> 28px */
+            fill: currentColor;
+            pointer-events: none; /* Hogy a kattintás biztosan a gombra menjen */
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        
+        <!-- Kártya terület -->
+        <div class="scene">
+            <div class="card" id="flashcard-element">
+                <!-- ELŐLAP -->
+                <div class="card__face card__face--front">
+                    <div class="label" style="color: #475569;">Kérdés</div>
+                    <div id="q-text" class="content-text">Betöltés...</div>
+                    <div class="hint">
+                        <svg class="icon-svg" style="width:18px;height:18px;" viewBox="0 0 24 24"><path d="M9,11.24V7.5C9,6.12 10.12,5 11.5,5C12.88,5 14,6.12 14,7.5V11.24C15.53,11.6 16.85,12.5 17.65,13.84L19.5,17C19.85,17.6 19.66,18.37 19.05,18.73L16.29,20.29C15.89,20.5 15.42,20.5 15,20.5H10C9.45,20.5 9,20.05 9,19.5V11.24M11.5,3C9,3 7,5 7,7.5V10H6V7.5C6,4.46 8.46,2 11.5,2C14.54,2 17,4.46 17,7.5V10H16V7.5C16,5 14,3 11.5,3Z" /></svg>
+                        Kattints a válaszért
+                    </div>
+                </div>
+
+                <!-- HÁTLAP -->
+                <div class="card__face card__face--back">
+                    <div class="label" style="color: #bfdbfe;">Megoldás</div>
+                    <div id="a-text" class="content-text">Betöltés...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Vezérlő gombok -->
+        <div class="controls">
+            <button id="btn-prev" class="control-btn" title="Előző">
+                <svg class="icon-svg" viewBox="0 0 24 24"><path d="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z" /></svg>
+            </button>
+            
+            <div id="counter" class="counter">1 / 10</div>
+            
+            <button id="btn-next" class="control-btn" title="Következő">
+                <svg class="icon-svg" viewBox="0 0 24 24"><path d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z" /></svg>
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        /* --- ADATOK --- */
+        const cardData = [
+            { q: "Mi az időmértékes verselés alapja?", a: "A hosszú és rövid szótagok szabályos váltakozása." },
+            { q: "Milyen jelet használunk a hosszú szótag jelölésére?", a: "– (vízszintes vonal)" },
+            { q: "Milyen jelet használunk a rövid szótag jelölésére?", a: "U (félkör)" },
+            { q: "Mikor számít egy szótag hosszúnak? (1. eset)", a: "Ha a magánhangzója hosszú (pl. á, é, í, ó, ő, ú, ű)." },
+            { q: "Mikor számít egy szótag hosszúnak? (2. eset)", a: "Ha a rövid magánhangzót kettőnél több mássalhangzó követi." },
+            { q: "Mikor számít egy szótag rövidnek?", a: "Ha a magánhangzója rövid, vagy a magánhangzót csak egy mássalhangzó követi." },
+            { q: "Melyik versláb áll két hosszú szótagból?", a: "A spondeus." },
+            { q: "Mi a spondeus képlete?", a: "– –" },
+            { q: "Melyik versláb áll egy hosszú és két rövid szótagból?", a: "A daktilus." },
+            { q: "Mi a daktilus képlete?", a: "– U U" },
+            { q: "Hány verslábból áll egy hexameter sor?", a: "Hat verslábból." },
+            { q: "A hexameter sorban az 1-4. versláb _____ vagy _____ lehet.", a: "daktilus, spondeus" },
+            { q: "Milyen verslábnak kell állnia a hexameter 5. helyén?", a: "Mindig daktilusnak (– U U)." },
+            { q: "Milyen verslábbal zárul a hexameter sor?", a: "Mindig spondeussal (– –)." },
+            { q: "Hány verslábból áll egy pentameter sor?", a: "Hat verslábból, melyek közül a 3. és a 6. csonka." },
+            { q: "A pentameter sorban az első két versláb helyettesíthető _____.", a: "spondeussal" },
+            { q: "Miből áll a pentameter harmadik verslába?", a: "Egyetlen hosszú szótagból és egy szünetből." },
+            { q: "Milyen verslábak követik a pentameter harmadik, csonka verslábát?", a: "Két daktilus (– U U)." },
+            { q: "Mivel zárul a pentameter sor?", a: "Egy csonka verslábbal (egy hosszú szótag) és egy szünet." }
+        ];
+
+        /* --- VÁLTOZÓK --- */
+        let currentIndex = 0;
+        const cardEl = document.getElementById('flashcard-element');
+        const btnPrev = document.getElementById('btn-prev');
+        const btnNext = document.getElementById('btn-next');
+        const qText = document.getElementById('q-text');
+        const aText = document.getElementById('a-text');
+        const counterEl = document.getElementById('counter');
+
+        /* --- FÜGGVÉNYEK --- */
+        
+        // Tartalom frissítése
+        function updateDisplay() {
+            qText.textContent = cardData[currentIndex].q;
+            aText.textContent = cardData[currentIndex].a;
+            counterEl.textContent = (currentIndex + 1) + " / " + cardData.length;
+        }
+
+        // Kártya fordítása
+        function handleCardClick() {
+            cardEl.classList.toggle('is-flipped');
+        }
+
+        // Következő kártya
+        function handleNextClick(e) {
+            e.stopPropagation(); // Biztos, ami biztos: ne kattintsa le a kártyát is
+            
+            // Ha fordítva van, előbb fordítsuk vissza
+            if (cardEl.classList.contains('is-flipped')) {
+                cardEl.classList.remove('is-flipped');
+                // Várunk, amíg kicsit visszafordul, majd váltunk
+                setTimeout(() => {
+                    currentIndex = (currentIndex + 1) % cardData.length;
+                    updateDisplay();
+                }, 300);
+            } else {
+                currentIndex = (currentIndex + 1) % cardData.length;
+                updateDisplay();
+            }
+        }
+
+        // Előző kártya
+        function handlePrevClick(e) {
+            e.stopPropagation();
+
+            if (cardEl.classList.contains('is-flipped')) {
+                cardEl.classList.remove('is-flipped');
+                setTimeout(() => {
+                    currentIndex = (currentIndex - 1 + cardData.length) % cardData.length;
+                    updateDisplay();
+                }, 300);
+            } else {
+                currentIndex = (currentIndex - 1 + cardData.length) % cardData.length;
+                updateDisplay();
+            }
+        }
+
+        /* --- ESEMÉNYFIGYELŐK (Ez a legfontosabb rész a javításhoz) --- */
+        // Közvetlenül a JavaScriptben adjuk hozzá az eseményeket, nem a HTML-ben
+        
+        cardEl.addEventListener('click', handleCardClick);
+        btnNext.addEventListener('click', handleNextClick);
+        btnPrev.addEventListener('click', handlePrevClick);
+
+        // Kezdés
+        updateDisplay();
+
+    </script>
+</body>
+</html>
